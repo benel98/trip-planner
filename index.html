@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🧙 מתכנן הטיול</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1a1a2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="מתכנן טיול">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Heebo:wght@300;400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root {
+  --gold: #C9A84C;
+  --deep: #1a1a2e;
+  --mid: #16213e;
+  --accent: #e94560;
+  --text: #f0e6d3;
+  --muted: #a89b8c;
+  --white: #ffffff;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Heebo',sans-serif; background:var(--deep); color:var(--text); min-height:100vh; overflow-x:hidden; }
+
+/* ── WIZARD ─────────────────────────────────────── */
+#wizard {
+  position:fixed; inset:0; z-index:9999;
+  background:linear-gradient(135deg,#1a1a2e 0%,#16213e 50%,#0f3460 100%);
+  display:flex; align-items:center; justify-content:center;
+  padding:20px;
+}
+#wizard.done { display:none; }
+
+.wizard-box {
+  background:rgba(255,255,255,0.04);
+  border:1px solid rgba(201,168,76,0.3);
+  border-radius:24px;
+  padding:40px;
+  max-width:560px;
+  width:100%;
+  box-shadow:0 20px 60px rgba(0,0,0,0.5);
+}
+
+.wizard-header { text-align:center; margin-bottom:32px; }
+.wizard-badge {
+  display:inline-block;
+  background:rgba(201,168,76,0.15);
+  border:1px solid rgba(201,168,76,0.4);
+  color:var(--gold);
+  font-size:0.72rem;
+  letter-spacing:3px;
+  text-transform:uppercase;
+  padding:5px 18px;
+  border-radius:20px;
+  margin-bottom:16px;
+}
+.wizard-title {
+  font-family:'Playfair Display',serif;
+  font-size:2rem;
+  color:var(--white);
+  margin-bottom:8px;
+}
+.wizard-sub { font-size:0.9rem; color:var(--muted); }
+
+/* Steps */
+.wizard-step { display:none; }
+.wizard-step.active { display:block; animation:fadeUp 0.3s ease; }
+
+.step-title {
+  font-family:'Playfair Display',serif;
+  font-size:1.1rem;
+  color:var(--white);
+  margin-bottom:18px;
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+
+.wz-label { font-size:0.72rem; color:var(--muted); letter-spacing:1px; text-transform:uppercase; margin-bottom:6px; margin-top:14px; }
+.wz-input {
+  width:100%;
+  background:rgba(255,255,255,0.07);
+  border:1px solid rgba(255,255,255,0.12);
+  border-radius:10px;
+  padding:12px 14px;
+  font-family:'Heebo',sans-serif;
+  font-size:0.95rem;
+  color:var(--white);
+  outline:none;
+  transition:border-color 0.2s;
+}
+.wz-input:focus { border-color:rgba(201,168,76,0.5); }
+.wz-input::placeholder { color:rgba(255,255,255,0.25); }
+
+.wz-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+
+.wz-nav {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  margin-top:28px;
+  gap:12px;
+}
+
+.wz-btn-next {
+  background:linear-gradient(135deg,var(--gold),#a07830);
+  border:none;
+  color:var(--deep);
+  font-family:'Heebo',sans-serif;
+  font-size:0.95rem;
+  font-weight:700;
+  padding:12px 28px;
+  border-radius:10px;
+  cursor:pointer;
+  transition:opacity 0.2s,transform 0.2s;
+  flex:1;
+}
+.wz-btn-next:hover { opacity:0.9; transform:translateY(-1px); }
+
+.wz-btn-back {
+  background:none;
+  border:1px solid rgba(255,255,255,0.15);
+  color:var(--muted);
+  font-family:'Heebo',sans-serif;
+  font-size:0.9rem;
+  padding:12px 20px;
+  border-radius:10px;
+  cursor:pointer;
+  transition:all 0.2s;
+}
+.wz-btn-back:hover { border-color:rgba(255,255,255,0.3); color:var(--text); }
+
+/* Progress dots */
+.wizard-dots { display:flex; justify-content:center; gap:8px; margin-bottom:28px; }
+.wz-dot { width:8px; height:8px; border-radius:50%; background:rgba(255,255,255,0.15); transition:all 0.3s; }
+.wz-dot.active { background:var(--gold); transform:scale(1.3); }
+.wz-dot.done { background:rgba(201,168,76,0.5); }
+
+/* ── MAIN APP (hidden until wizard done) ─────────── */
+#app { display:none; }
+#app.visible { display:block; }
+
+/* ── SHARED STYLES ──────────────────────────────── */
+.hero {
+  position:relative; height:100vh; min-height:540px;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  text-align:center; overflow:hidden;
+  background:linear-gradient(135deg,#1a1a2e 0%,#16213e 50%,#0f3460 100%);
+}
+.hero::before {
+  content:''; position:absolute; inset:0;
+  background:radial-gradient(ellipse at 20% 50%,rgba(201,168,76,0.15) 0%,transparent 60%),
+             radial-gradient(ellipse at 80% 20%,rgba(233,69,96,0.1) 0%,transparent 50%);
+}
+.hero-content { position:relative; z-index:2; animation:fadeUp 1s ease forwards; }
+.hero-badge {
+  display:inline-block; background:rgba(201,168,76,0.2); border:1px solid var(--gold);
+  color:var(--gold); font-size:0.72rem; letter-spacing:4px; text-transform:uppercase;
+  padding:6px 20px; border-radius:30px; margin-bottom:20px;
+}
+.hero h1 { font-family:'Playfair Display',serif; font-size:clamp(2.8rem,8vw,5.5rem); font-weight:900; color:var(--white); margin-bottom:12px; line-height:1.1; }
+.hero h1 span { color:var(--gold); display:block; }
+.hero-dates { font-size:1rem; color:var(--muted); letter-spacing:2px; margin-bottom:36px; }
+
+.countdown { display:flex; gap:16px; justify-content:center; flex-wrap:wrap; }
+.count-box { background:rgba(255,255,255,0.06); border:1px solid rgba(201,168,76,0.3); border-radius:12px; padding:12px 18px; min-width:72px; text-align:center; }
+.count-num { font-family:'Playfair Display',serif; font-size:1.8rem; font-weight:700; color:var(--gold); display:block; }
+.count-label { font-size:0.65rem; color:var(--muted); letter-spacing:2px; text-transform:uppercase; }
+
+nav {
+  position:sticky; top:0; z-index:100;
+  background:rgba(26,26,46,0.95); backdrop-filter:blur(20px);
+  border-bottom:1px solid rgba(201,168,76,0.2);
+  padding:0 16px; overflow-x:auto; -webkit-overflow-scrolling:touch;
+}
+.nav-inner { max-width:1100px; margin:0 auto; display:flex; justify-content:center; gap:6px; padding:10px 0; flex-wrap:wrap; }
+nav a { color:var(--muted); text-decoration:none; font-size:0.82rem; padding:7px 14px; border-radius:8px; transition:all 0.2s; white-space:nowrap; }
+nav a:hover { background:rgba(201,168,76,0.15); color:var(--gold); }
+
+section { max-width:1100px; margin:0 auto; padding:56px 24px; }
+.section-title { font-family:'Playfair Display',serif; font-size:1.9rem; color:var(--white); margin-bottom:8px; }
+.section-title span { color:var(--gold); }
+.section-divider { width:60px; height:3px; background:linear-gradient(90deg,var(--gold),transparent); margin-bottom:32px; }
+
+.cards-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:20px; }
+.card {
+  background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08);
+  border-radius:16px; padding:26px; transition:transform 0.2s,border-color 0.2s; position:relative; overflow:hidden;
+}
+.card::before { content:''; position:absolute; top:0;left:0;right:0; height:3px; background:linear-gradient(90deg,var(--gold),transparent); opacity:0; transition:opacity 0.2s; }
+.card:hover { transform:translateY(-4px); border-color:rgba(201,168,76,0.3); }
+.card:hover::before { opacity:1; }
+.card-icon { font-size:1.8rem; margin-bottom:14px; display:block; }
+.card-title { font-family:'Playfair Display',serif; font-size:1.15rem; color:var(--white); margin-bottom:14px; }
+
+.info-row { display:flex; justify-content:space-between; align-items:flex-start; padding:10px 0; border-bottom:1px solid rgba(255,255,255,0.06); gap:12px; }
+.info-row:last-child { border-bottom:none; }
+.info-label { font-size:0.72rem; color:var(--muted); letter-spacing:1px; text-transform:uppercase; flex-shrink:0; }
+.info-value { font-size:0.88rem; color:var(--text); font-weight:500; }
+.badge { display:inline-block; background:rgba(201,168,76,0.15); border:1px solid rgba(201,168,76,0.4); color:var(--gold); font-size:0.68rem; padding:3px 9px; border-radius:20px; font-weight:600; letter-spacing:1px; }
+
+.flight-visual { display:flex; align-items:center; gap:10px; margin:18px 0; padding:14px; background:rgba(255,255,255,0.03); border-radius:12px; }
+.flight-city { text-align:center; flex:1; }
+.flight-code { font-family:'Playfair Display',serif; font-size:1.7rem; font-weight:700; color:var(--gold); }
+.flight-name { font-size:0.68rem; color:var(--muted); }
+.flight-arrow { flex:2; display:flex; flex-direction:column; align-items:center; gap:4px; }
+.flight-line { width:100%; height:2px; background:linear-gradient(90deg,var(--gold),rgba(201,168,76,0.3)); }
+.flight-duration { font-size:0.68rem; color:var(--muted); letter-spacing:1px; }
+
+/* Schedule */
+.day-card { background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:16px; margin-bottom:14px; overflow:hidden; }
+.day-header { display:flex; align-items:center; gap:14px; padding:18px 22px; cursor:pointer; transition:background 0.2s; user-select:none; }
+.day-header:hover { background:rgba(255,255,255,0.03); }
+.day-num { width:40px; height:40px; background:linear-gradient(135deg,var(--gold),#a07830); border-radius:50%; display:flex; align-items:center; justify-content:center; font-family:'Playfair Display',serif; font-weight:700; font-size:1rem; color:var(--deep); flex-shrink:0; }
+.day-info { flex:1; }
+.day-title { font-family:'Playfair Display',serif; font-size:1rem; color:var(--white); }
+.day-date { font-size:0.72rem; color:var(--muted); margin-top:2px; }
+.day-toggle { color:var(--muted); transition:transform 0.3s; }
+.day-body { max-height:0; overflow:hidden; transition:max-height 0.4s ease; }
+.day-body.open { max-height:900px; }
+.day-toggle.open { transform:rotate(180deg); }
+.activity-list { padding:0 22px 16px; list-style:none; display:flex; flex-direction:column; gap:9px; }
+.activity-item { display:flex; gap:10px; align-items:flex-start; }
+.activity-time { font-size:0.68rem; color:var(--gold); letter-spacing:1px; min-width:44px; padding-top:2px; outline:none; border-radius:4px; padding:2px 4px; }
+.activity-time:focus { background:rgba(201,168,76,0.1); }
+.activity-dot { width:7px; height:7px; border-radius:50%; background:var(--gold); flex-shrink:0; margin-top:5px; opacity:0.6; }
+.activity-text { font-size:0.88rem; color:var(--text); line-height:1.5; flex:1; outline:none; border-radius:4px; padding:2px 4px; }
+.activity-text:focus { background:rgba(201,168,76,0.08); }
+.delete-activity-btn { background:none; border:none; color:transparent; cursor:pointer; font-size:0.78rem; padding:0 4px; border-radius:4px; transition:all 0.15s; flex-shrink:0; }
+.activity-item:hover .delete-activity-btn { color:rgba(233,69,96,0.5); }
+.delete-activity-btn:hover { color:var(--accent)!important; background:rgba(233,69,96,0.1); }
+.add-activity-btn { background:none; border:1px dashed rgba(201,168,76,0.3); color:var(--muted); font-size:0.78rem; padding:7px 14px; border-radius:8px; cursor:pointer; margin:2px 0 8px 50px; transition:all 0.2s; font-family:'Heebo',sans-serif; }
+.add-activity-btn:hover { border-color:var(--gold); color:var(--gold); background:rgba(201,168,76,0.08); }
+.day-notes { margin:0 22px 14px; width:calc(100% - 44px); background:rgba(255,255,255,0.03); border:1px dashed rgba(255,255,255,0.12); border-radius:10px; padding:10px 13px; font-family:'Heebo',sans-serif; font-size:0.83rem; color:var(--text); resize:vertical; min-height:56px; outline:none; transition:border-color 0.2s; line-height:1.6; box-sizing:border-box; }
+.day-notes:focus { border-color:rgba(201,168,76,0.4); background:rgba(201,168,76,0.04); }
+.day-notes::placeholder { color:rgba(168,155,140,0.35); font-style:italic; }
+.edit-hint { font-size:0.7rem; color:rgba(168,155,140,0.55); margin-bottom:18px; }
+
+/* Budget */
+.budget-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:12px; margin-bottom:22px; }
+.budget-item { background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:15px; transition:border-color 0.2s; }
+.budget-item:focus-within { border-color:rgba(201,168,76,0.4); }
+.budget-label { font-size:0.7rem; color:var(--muted); letter-spacing:1px; text-transform:uppercase; margin-bottom:7px; }
+.budget-input { width:100%; background:none; border:none; outline:none; font-family:'Playfair Display',serif; font-size:1.3rem; font-weight:700; color:var(--white); direction:ltr; }
+.budget-input::placeholder { color:rgba(255,255,255,0.2); }
+.budget-currency { font-size:0.72rem; color:var(--muted); margin-top:3px; }
+.budget-summary { background:rgba(201,168,76,0.08); border:1px solid rgba(201,168,76,0.25); border-radius:12px; padding:18px 22px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; }
+.budget-total-label { font-size:0.82rem; color:var(--muted); }
+.budget-total-num { font-family:'Playfair Display',serif; font-size:1.9rem; font-weight:700; color:var(--gold); direction:ltr; }
+.budget-bar-wrap { margin-top:18px; display:flex; flex-direction:column; gap:7px; }
+.budget-bar-row { display:flex; align-items:center; gap:10px; }
+.budget-bar-label { width:90px; font-size:0.72rem; color:var(--muted); text-align:right; flex-shrink:0; }
+.budget-bar-track { flex:1; height:6px; background:rgba(255,255,255,0.07); border-radius:3px; overflow:hidden; }
+.budget-bar-fill { height:100%; border-radius:3px; background:linear-gradient(90deg,var(--gold),#e8c060); transition:width 0.4s ease; }
+.budget-bar-pct { width:34px; font-size:0.7rem; color:var(--muted); direction:ltr; }
+
+/* Currency */
+.currency-widget { background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:16px; padding:26px; max-width:480px; }
+.currency-row { display:flex; align-items:center; gap:12px; margin-bottom:14px; }
+.currency-flag { font-size:1.5rem; flex-shrink:0; }
+.currency-input-wrap { flex:1; }
+.currency-input { width:100%; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); border-radius:10px; padding:13px 15px; font-family:'Playfair Display',serif; font-size:1.4rem; font-weight:700; color:var(--white); outline:none; direction:ltr; transition:border-color 0.2s; }
+.currency-input:focus { border-color:rgba(201,168,76,0.5); }
+.currency-code { font-size:0.68rem; color:var(--muted); letter-spacing:2px; margin-top:3px; padding-right:4px; }
+.currency-arrow { display:flex; justify-content:center; margin:3px 0 14px; font-size:1.3rem; color:var(--gold); cursor:pointer; transition:transform 0.3s; }
+.currency-arrow:hover { transform:rotate(180deg); }
+.currency-rate-note { font-size:0.7rem; color:var(--muted); text-align:center; margin-top:10px; }
+
+/* Map */
+#map { width:100%; height:420px; border-radius:16px; overflow:hidden; border:1px solid rgba(255,255,255,0.08); }
+.map-legend { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.map-legend-item { display:flex; align-items:center; gap:6px; font-size:0.78rem; color:var(--muted); background:rgba(255,255,255,0.04); padding:5px 11px; border-radius:20px; border:1px solid rgba(255,255,255,0.06); cursor:pointer; transition:all 0.2s; }
+.map-legend-item:hover { border-color:rgba(201,168,76,0.3); color:var(--text); }
+.map-toolbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; flex-wrap:wrap; gap:10px; }
+.map-tip { font-size:0.7rem; color:var(--muted); opacity:0.7; }
+.add-place-btn { background:rgba(201,168,76,0.15); border:1px solid rgba(201,168,76,0.4); color:var(--gold); font-family:'Heebo',sans-serif; font-size:0.83rem; padding:9px 16px; border-radius:10px; cursor:pointer; transition:all 0.2s; }
+.add-place-btn:hover { background:rgba(201,168,76,0.28); }
+.add-place-panel { background:rgba(255,255,255,0.05); border:1px solid rgba(201,168,76,0.3); border-radius:14px; padding:18px; margin-bottom:12px; display:none; animation:fadeUp 0.25s ease; }
+.add-place-panel.open { display:block; }
+.add-place-panel h4 { font-family:'Playfair Display',serif; color:var(--white); font-size:0.95rem; margin-bottom:12px; }
+.add-place-fields { display:grid; grid-template-columns:1fr; gap:10px; margin-bottom:12px; }
+.ap-label { font-size:0.68rem; color:var(--muted); letter-spacing:1px; text-transform:uppercase; margin-bottom:4px; }
+.ap-input { width:100%; background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.12); border-radius:8px; padding:10px 12px; font-family:'Heebo',sans-serif; font-size:0.88rem; color:var(--white); outline:none; transition:border-color 0.2s; }
+.ap-input:focus { border-color:rgba(201,168,76,0.5); }
+.ap-input::placeholder { color:rgba(255,255,255,0.22); }
+.ap-colors { display:flex; gap:7px; flex-wrap:wrap; margin-top:5px; }
+.ap-color-dot { width:22px; height:22px; border-radius:50%; cursor:pointer; border:3px solid transparent; transition:border-color 0.15s,transform 0.15s; }
+.ap-color-dot:hover,.ap-color-dot.selected { border-color:white; transform:scale(1.15); }
+.ap-actions { display:flex; gap:8px; justify-content:flex-end; }
+.ap-btn-cancel { background:none; border:1px solid rgba(255,255,255,0.15); color:var(--muted); font-family:'Heebo',sans-serif; font-size:0.83rem; padding:8px 16px; border-radius:8px; cursor:pointer; transition:all 0.2s; }
+.ap-btn-cancel:hover { color:var(--text); }
+.ap-btn-add { background:linear-gradient(135deg,var(--gold),#a07830); border:none; color:var(--deep); font-family:'Heebo',sans-serif; font-size:0.83rem; font-weight:700; padding:8px 18px; border-radius:8px; cursor:pointer; transition:opacity 0.2s; }
+.ap-btn-add:hover { opacity:0.9; }
+
+/* Checklist */
+.checklist { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:9px; }
+.check-item { display:flex; align-items:center; gap:9px; padding:11px 14px; background:rgba(255,255,255,0.04); border-radius:8px; cursor:pointer; transition:background 0.2s; border:1px solid rgba(255,255,255,0.06); }
+.check-item:hover { background:rgba(255,255,255,0.07); }
+.check-box { width:18px; height:18px; border:2px solid rgba(201,168,76,0.5); border-radius:4px; flex-shrink:0; display:flex; align-items:center; justify-content:center; transition:all 0.2s; }
+.check-item.done .check-box { background:var(--gold); border-color:var(--gold); }
+.check-item.done .check-box::after { content:'✓'; color:var(--deep); font-size:0.75rem; font-weight:700; }
+.check-item.done .check-label { text-decoration:line-through; color:var(--muted); }
+.check-label { font-size:0.83rem; color:var(--text); }
+.pack-del { background:none; border:none; color:transparent; cursor:pointer; font-size:0.72rem; padding:0 3px; border-radius:4px; transition:all 0.15s; flex-shrink:0; margin-right:auto; }
+.check-item:hover .pack-del { color:rgba(233,69,96,0.45); }
+.pack-del:hover { color:#e94560!important; background:rgba(233,69,96,0.1); }
+
+/* Attractions */
+.attractions-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:14px; }
+.attraction-card { background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:18px; transition:all 0.2s; }
+.attraction-card:hover { background:rgba(201,168,76,0.08); border-color:rgba(201,168,76,0.3); transform:translateY(-2px); }
+.attraction-emoji { font-size:1.7rem; margin-bottom:9px; display:block; }
+.attraction-name { font-weight:600; color:var(--white); margin-bottom:4px; font-size:0.9rem; }
+.attraction-desc { font-size:0.78rem; color:var(--muted); line-height:1.5; }
+
+/* Tips */
+.tips-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:14px; }
+.tip-card { background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:18px; display:flex; gap:12px; }
+.tip-icon { font-size:1.3rem; flex-shrink:0; }
+.tip-title { font-weight:600; color:var(--white); font-size:0.88rem; margin-bottom:4px; }
+.tip-text { font-size:0.78rem; color:var(--muted); line-height:1.5; }
+
+/* Toast */
+#save-toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%) translateY(80px); background:rgba(26,26,46,0.95); border:1px solid rgba(201,168,76,0.4); color:var(--gold); font-size:0.78rem; padding:9px 18px; border-radius:30px; z-index:9999; transition:transform 0.3s ease; pointer-events:none; backdrop-filter:blur(10px); }
+#save-toast.show { transform:translateX(-50%) translateY(0); }
+
+/* Footer */
+footer { text-align:center; padding:36px 24px; color:var(--muted); font-size:0.78rem; border-top:1px solid rgba(255,255,255,0.06); }
+.export-btn { background:rgba(201,168,76,0.15); border:1px solid rgba(201,168,76,0.4); color:var(--gold); font-family:'Heebo',sans-serif; font-size:0.88rem; padding:11px 22px; border-radius:10px; cursor:pointer; transition:all 0.2s; margin-top:18px; }
+.export-btn:hover { background:rgba(201,168,76,0.28); }
+
+/* Light mode */
+body.light { --deep:#f5f0e8; --mid:#ede8de; --text:#2a2218; --muted:#7a6e62; --white:#1a1a2e; background:var(--deep); }
+body.light nav { background:rgba(245,240,232,0.95); border-bottom-color:rgba(201,168,76,0.3); }
+body.light .card, body.light .day-card, body.light .attraction-card, body.light .tip-card, body.light .check-item, body.light .budget-item, body.light .currency-widget { background:rgba(255,255,255,0.8); border-color:rgba(0,0,0,0.08); }
+body.light .hero { background:linear-gradient(135deg,#2a1f5e,#1e3a6e,#0f3460); }
+body.light .day-notes, body.light .ap-input { background:rgba(0,0,0,0.04); color:var(--text); }
+body.light footer { border-top-color:rgba(0,0,0,0.08); }
+
+/* Animations */
+@keyframes fadeUp { from{opacity:0;transform:translateY(30px)} to{opacity:1;transform:translateY(0)} }
+.fade-in { opacity:0; transform:translateY(18px); transition:opacity 0.6s ease,transform 0.6s ease; }
+.fade-in.visible { opacity:1; transform:none; }
+
+/* Mobile */
+@media(max-width:600px){
+  .hero h1{font-size:2.4rem}
+  .nav-inner{flex-wrap:nowrap;justify-content:flex-start;min-width:max-content}
+  nav a{font-size:0.75rem;padding:6px 10px;white-space:nowrap}
+  section{padding:36px 16px}
+  .cards-grid{grid-template-columns:1fr}
+  .wz-row{grid-template-columns:1fr}
+  .wizard-box{padding:26px 20px}
+  #map{height:280px}
+  .budget-grid{grid-template-columns:1fr 1fr}
+  .checklist{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+
+<div id="save-toast">💾 נשמר אוטומטית</div>
+
+<!-- ══════════════════════════════════════════
+     WIZARD
+══════════════════════════════════════════ -->
+<div id="wizard">
+  <div class="wizard-box">
+    <div class="wizard-header">
+      <div class="wizard-badge">מתכנן הטיול</div>
+      <div class="wizard-title">🧙 בואו נתכנן!</div>
+      <div class="wizard-sub">כמה שאלות קצרות ויש לך אתר טיול מוכן</div>
+    </div>
+
+    <div class="wizard-dots" id="wizard-dots"></div>
+
+    <!-- Step 1: Destination -->
+    <div class="wizard-step active" id="step-1">
+      <div class="step-title">🌍 לאן טסים?</div>
+      <div class="wz-label">יעד הטיול</div>
+      <input class="wz-input" id="wz-dest" placeholder="למשל: פריז, רומא, ניו יורק..." />
+      <div class="wz-label">כינוי/שם לאתר</div>
+      <input class="wz-input" id="wz-title" placeholder="למשל: חופשת קיץ 2026 🌞" />
+      <div class="wz-nav">
+        <button class="wz-btn-next" onclick="nextStep()">הבא ←</button>
+      </div>
+    </div>
+
+    <!-- Step 2: Dates -->
+    <div class="wizard-step" id="step-2">
+      <div class="step-title">📅 מתי?</div>
+      <div class="wz-row">
+        <div>
+          <div class="wz-label">תאריך יציאה</div>
+          <input class="wz-input" id="wz-date-from" type="date" />
+        </div>
+        <div>
+          <div class="wz-label">תאריך חזרה</div>
+          <input class="wz-input" id="wz-date-to" type="date" />
+        </div>
+      </div>
+      <div class="wz-nav">
+        <button class="wz-btn-back" onclick="prevStep()">→ חזרה</button>
+        <button class="wz-btn-next" onclick="nextStep()">הבא ←</button>
+      </div>
+    </div>
+
+    <!-- Step 3: Flights -->
+    <div class="wizard-step" id="step-3">
+      <div class="step-title">✈️ פרטי טיסה (אופציונלי)</div>
+      <div class="wz-row">
+        <div>
+          <div class="wz-label">קוד שדה מוצא</div>
+          <input class="wz-input" id="wz-from-code" placeholder="TLV" maxlength="3" style="text-transform:uppercase" />
+        </div>
+        <div>
+          <div class="wz-label">קוד יעד</div>
+          <input class="wz-input" id="wz-to-code" placeholder="CDG" maxlength="3" style="text-transform:uppercase" />
+        </div>
+      </div>
+      <div class="wz-row">
+        <div>
+          <div class="wz-label">שעת המראה הלוך</div>
+          <input class="wz-input" id="wz-dep-time" type="time" />
+        </div>
+        <div>
+          <div class="wz-label">שעת נחיתה הלוך</div>
+          <input class="wz-input" id="wz-arr-time" type="time" />
+        </div>
+      </div>
+      <div class="wz-label">מספר טיסה ואישור</div>
+      <div class="wz-row">
+        <input class="wz-input" id="wz-flight-num" placeholder="LY001" />
+        <input class="wz-input" id="wz-confirm" placeholder="ABCDEF" style="text-transform:uppercase" />
+      </div>
+      <div class="wz-nav">
+        <button class="wz-btn-back" onclick="prevStep()">→ חזרה</button>
+        <button class="wz-btn-next" onclick="nextStep()">הבא ←</button>
+      </div>
+    </div>
+
+    <!-- Step 4: Hotel -->
+    <div class="wizard-step" id="step-4">
+      <div class="step-title">🏨 פרטי מלון (אופציונלי)</div>
+      <div class="wz-label">שם המלון</div>
+      <input class="wz-input" id="wz-hotel-name" placeholder="למשל: Hilton Paris Opera" />
+      <div class="wz-label">כתובת</div>
+      <input class="wz-input" id="wz-hotel-addr" placeholder="למשל: 108 Rue St-Lazare, Paris" />
+      <div class="wz-row">
+        <div>
+          <div class="wz-label">שעת צ'ק-אין</div>
+          <input class="wz-input" id="wz-checkin" type="time" value="15:00" />
+        </div>
+        <div>
+          <div class="wz-label">שעת צ'ק-אאוט</div>
+          <input class="wz-input" id="wz-checkout" type="time" value="11:00" />
+        </div>
+      </div>
+      <div class="wz-label">מספר אישור</div>
+      <input class="wz-input" id="wz-hotel-confirm" placeholder="123456789" />
+      <div class="wz-nav">
+        <button class="wz-btn-back" onclick="prevStep()">→ חזרה</button>
+        <button class="wz-btn-next" onclick="nextStep()">הבא ←</button>
+      </div>
+    </div>
+
+    <!-- Step 5: Currency -->
+    <div class="wizard-step" id="step-5">
+      <div class="step-title">💱 מטבע היעד</div>
+      <div class="wz-label">קוד מטבע (3 אותיות)</div>
+      <input class="wz-input" id="wz-currency" placeholder="למשל: EUR, USD, GBP, JPY..." maxlength="3" style="text-transform:uppercase" />
+      <div class="wz-label">שם מטבע</div>
+      <input class="wz-input" id="wz-currency-name" placeholder="למשל: אירו, דולר אמריקאי..." />
+      <div class="wz-label">דגל (אימוג'י)</div>
+      <input class="wz-input" id="wz-currency-flag" placeholder="🇫🇷" />
+      <div class="wz-nav">
+        <button class="wz-btn-back" onclick="prevStep()">→ חזרה</button>
+        <button class="wz-btn-next" onclick="buildAndLaunch()" style="background:linear-gradient(135deg,#2ecc71,#27ae60)">🚀 בנה את האתר!</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     MAIN APP
+══════════════════════════════════════════ -->
+<div id="app">
+
+<!-- Hero -->
+<div class="hero">
+  <div class="hero-content">
+    <div class="hero-badge" id="hero-badge">חופשת משפחה · 2026</div>
+    <h1 id="hero-dest">היעד<span id="hero-dest-en">Destination</span></h1>
+    <div class="hero-dates" id="hero-dates">תאריכים</div>
+    <div class="countdown" id="countdown">
+      <div class="count-box"><span class="count-num" id="c-days">–</span><span class="count-label">ימים</span></div>
+      <div class="count-box"><span class="count-num" id="c-hours">–</span><span class="count-label">שעות</span></div>
+      <div class="count-box"><span class="count-num" id="c-mins">–</span><span class="count-label">דקות</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- Nav -->
+<nav>
+  <div class="nav-inner">
+    <a href="#flights">✈️ טיסות</a>
+    <a href="#hotel">🏨 מלון</a>
+    <a href="#schedule">📅 לו"ז</a>
+    <a href="#map-section">🗺️ מפה</a>
+    <a href="#budget">💰 תקציב</a>
+    <a href="#currency">💱 מטבע</a>
+    <a href="#packing">🎒 ציוד</a>
+    <button onclick="toggleTheme()" id="theme-btn" style="background:rgba(201,168,76,0.12);border:1px solid rgba(201,168,76,0.3);color:var(--gold);font-family:'Heebo',sans-serif;font-size:0.82rem;padding:6px 12px;border-radius:20px;cursor:pointer;transition:all 0.2s;white-space:nowrap" onmouseover="this.style.background='rgba(201,168,76,0.25)'" onmouseout="this.style.background='rgba(201,168,76,0.12)'">🌙</button>
+  </div>
+</nav>
+
+<!-- Flights -->
+<section id="flights">
+  <div class="section-title fade-in">טיסות <span>✈️</span></div>
+  <div class="section-divider"></div>
+  <div class="cards-grid" id="flights-cards">
+    <div class="card fade-in">
+      <span class="card-icon">🛫</span>
+      <div class="card-title">טיסת הלוך</div>
+      <div class="flight-visual">
+        <div class="flight-city">
+          <div class="flight-code" id="f-from-code">TLV</div>
+          <div class="flight-name">מוצא</div>
+          <div style="font-size:1rem;color:var(--white);margin-top:4px;font-weight:600" id="f-dep-time">–</div>
+        </div>
+        <div class="flight-arrow">
+          <div class="flight-line"></div>
+          <div style="font-size:0.9rem">✈️</div>
+        </div>
+        <div class="flight-city">
+          <div class="flight-code" id="f-to-code">–</div>
+          <div class="flight-name">יעד</div>
+          <div style="font-size:1rem;color:var(--white);margin-top:4px;font-weight:600" id="f-arr-time">–</div>
+        </div>
+      </div>
+      <div class="info-row"><span class="info-label">תאריך</span><span class="info-value" id="f-date">–</span></div>
+      <div class="info-row" id="f-num-row" style="display:none"><span class="info-label">טיסה</span><span class="info-value"><span class="badge" id="f-num">–</span></span></div>
+      <div class="info-row" id="f-confirm-row" style="display:none"><span class="info-label">אישור</span><span class="info-value" id="f-confirm" style="font-family:monospace;letter-spacing:2px">–</span></div>
+    </div>
+    <div class="card fade-in">
+      <span class="card-icon">🛬</span>
+      <div class="card-title">טיסת חזור</div>
+      <div class="flight-visual">
+        <div class="flight-city">
+          <div class="flight-code" id="f-to-code2">–</div>
+          <div class="flight-name">יעד</div>
+        </div>
+        <div class="flight-arrow">
+          <div class="flight-line"></div>
+          <div style="font-size:0.9rem">✈️</div>
+        </div>
+        <div class="flight-city">
+          <div class="flight-code" id="f-from-code2">TLV</div>
+          <div class="flight-name">מוצא</div>
+        </div>
+      </div>
+      <div class="info-row"><span class="info-label">תאריך</span><span class="info-value" id="f-return-date">–</span></div>
+      <div class="info-row" id="f-confirm-row2" style="display:none"><span class="info-label">אישור</span><span class="info-value" id="f-confirm2" style="font-family:monospace;letter-spacing:2px">–</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- Hotel -->
+<section id="hotel">
+  <div class="section-title fade-in">מלון <span>🏨</span></div>
+  <div class="section-divider"></div>
+  <div class="card fade-in" style="max-width:680px" id="hotel-card">
+    <span class="card-icon">🏰</span>
+    <div class="card-title" id="h-name">שם המלון</div>
+    <div class="info-row"><span class="info-label">צ'ק-אין</span><span class="info-value" id="h-checkin">–</span></div>
+    <div class="info-row"><span class="info-label">צ'ק-אאוט</span><span class="info-value" id="h-checkout">–</span></div>
+    <div class="info-row"><span class="info-label">שהייה</span><span class="info-value" id="h-nights">–</span></div>
+    <div class="info-row" id="h-addr-row" style="display:none"><span class="info-label">כתובת</span><span class="info-value" id="h-addr">–</span></div>
+    <div class="info-row" id="h-confirm-row" style="display:none"><span class="info-label">אישור</span><span class="info-value" id="h-confirm" style="font-family:monospace;letter-spacing:2px">–</span></div>
+    <div style="margin-top:16px" id="h-map-link"></div>
+  </div>
+</section>
+
+<!-- Schedule -->
+<section id="schedule">
+  <div class="section-title fade-in">לו"ז יומי <span>📅</span></div>
+  <div class="section-divider"></div>
+  <div class="edit-hint fade-in">✏️ לחץ על כל פעילות כדי לערוך · ✕ למחוק · + להוסיף</div>
+  <div id="schedule-list"></div>
+</section>
+
+<!-- Map -->
+<section id="map-section">
+  <div class="section-title fade-in">מפה אינטראקטיבית <span>🗺️</span></div>
+  <div class="section-divider"></div>
+  <div class="map-toolbar fade-in">
+    <span class="map-tip">👆 לחץ על מקום בלגנדה לניווט</span>
+    <button class="add-place-btn" onclick="toggleAddPanel()">➕ הוסף מקום</button>
+  </div>
+  <div class="add-place-panel" id="add-place-panel">
+    <h4>📍 הוסף מקום חדש</h4>
+    <div class="add-place-fields">
+      <div><div class="ap-label">שם המקום</div><input class="ap-input" id="ap-name" placeholder="שם המקום"/></div>
+      <div>
+        <div class="ap-label">חיפוש כתובת</div>
+        <div style="display:flex;gap:8px">
+          <input class="ap-input" id="ap-address" placeholder="שם או כתובת באנגלית" style="flex:1" onkeydown="if(event.key==='Enter')searchAddress()"/>
+          <button class="ap-btn-add" onclick="searchAddress()" style="padding:9px 12px">🔍</button>
+        </div>
+        <div id="ap-search-result" style="font-size:0.75rem;margin-top:5px;color:var(--muted);min-height:16px"></div>
+      </div>
+      <div><div class="ap-label">תיאור (אופציונלי)</div><input class="ap-input" id="ap-desc" placeholder="תיאור קצר"/></div>
+      <div>
+        <div class="ap-label">צבע סיכה</div>
+        <div class="ap-colors" id="ap-colors">
+          <div class="ap-color-dot selected" style="background:#C9A84C" data-color="#C9A84C"></div>
+          <div class="ap-color-dot" style="background:#e94560" data-color="#e94560"></div>
+          <div class="ap-color-dot" style="background:#4ecdc4" data-color="#4ecdc4"></div>
+          <div class="ap-color-dot" style="background:#a78bfa" data-color="#a78bfa"></div>
+          <div class="ap-color-dot" style="background:#86efac" data-color="#86efac"></div>
+          <div class="ap-color-dot" style="background:#fb923c" data-color="#fb923c"></div>
+        </div>
+      </div>
+    </div>
+    <div class="ap-actions">
+      <button class="ap-btn-cancel" onclick="toggleAddPanel()">ביטול</button>
+      <button class="ap-btn-add" id="ap-submit-btn" onclick="addCustomPlace()" disabled style="opacity:0.4;cursor:not-allowed">הוסף ✓</button>
+    </div>
+  </div>
+  <div id="map" class="fade-in"></div>
+  <div class="map-legend fade-in" id="map-legend"></div>
+</section>
+
+<!-- Budget -->
+<section id="budget">
+  <div class="section-title fade-in">מד תקציב <span>💰</span></div>
+  <div class="section-divider"></div>
+  <div class="budget-grid fade-in">
+    <div class="budget-item"><div class="budget-label">✈️ טיסות</div><input class="budget-input" id="b-flights" type="number" placeholder="0" oninput="updateBudget()"/><div class="budget-currency">₪ שקלים</div></div>
+    <div class="budget-item"><div class="budget-label">🏨 מלון</div><input class="budget-input" id="b-hotel" type="number" placeholder="0" oninput="updateBudget()"/><div class="budget-currency">₪ שקלים</div></div>
+    <div class="budget-item"><div class="budget-label">🍽️ אוכל</div><input class="budget-input" id="b-food" type="number" placeholder="0" oninput="updateBudget()"/><div class="budget-currency">₪ שקלים</div></div>
+    <div class="budget-item"><div class="budget-label">🎡 אטרקציות</div><input class="budget-input" id="b-attr" type="number" placeholder="0" oninput="updateBudget()"/><div class="budget-currency">₪ שקלים</div></div>
+    <div class="budget-item"><div class="budget-label">🚇 תחבורה</div><input class="budget-input" id="b-trans" type="number" placeholder="0" oninput="updateBudget()"/><div class="budget-currency">₪ שקלים</div></div>
+    <div class="budget-item"><div class="budget-label">🛍️ קניות</div><input class="budget-input" id="b-shop" type="number" placeholder="0" oninput="updateBudget()"/><div class="budget-currency">₪ שקלים</div></div>
+  </div>
+  <div class="budget-summary fade-in">
+    <div><div class="budget-total-label">סה"כ תקציב</div><div class="budget-total-num" id="budget-total">₪ 0</div></div>
+    <div style="text-align:left"><div class="budget-total-label">לכל יום</div><div class="budget-total-num" id="budget-daily" style="font-size:1.4rem">₪ 0</div></div>
+  </div>
+  <div class="budget-bar-wrap fade-in" id="budget-bars"></div>
+</section>
+
+<!-- Currency -->
+<section id="currency">
+  <div class="section-title fade-in">מחשבון מטבע <span>💱</span></div>
+  <div class="section-divider"></div>
+  <div class="currency-widget fade-in">
+    <div class="currency-row">
+      <div class="currency-flag">🇮🇱</div>
+      <div class="currency-input-wrap">
+        <input class="currency-input" id="ils-input" type="number" placeholder="100" value="100" oninput="convertFromILS()"/>
+        <div class="currency-code">ILS — שקל ישראלי</div>
+      </div>
+    </div>
+    <div class="currency-arrow" onclick="swapCurrency()">⇅</div>
+    <div class="currency-row">
+      <div class="currency-flag" id="dest-flag">🏳️</div>
+      <div class="currency-input-wrap">
+        <input class="currency-input" id="dest-input" type="number" placeholder="" oninput="convertFromDest()"/>
+        <div class="currency-code" id="dest-code">??? — מטבע יעד</div>
+      </div>
+    </div>
+    <div class="currency-rate-note" id="rate-note">טוען שער...</div>
+  </div>
+</section>
+
+<!-- Packing -->
+<section id="packing">
+  <div class="section-title fade-in">רשימת ציוד <span>🎒</span></div>
+  <div class="section-divider"></div>
+  <div class="fade-in" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px">
+    <p style="color:var(--muted);font-size:0.88rem">לחץ על פריט לסימון ✓ · ✕ להסרה</p>
+    <button onclick="addPackItem()" style="background:rgba(201,168,76,0.15);border:1px dashed rgba(201,168,76,0.4);color:var(--gold);font-family:'Heebo',sans-serif;font-size:0.83rem;padding:8px 16px;border-radius:10px;cursor:pointer;transition:all 0.2s" onmouseover="this.style.background='rgba(201,168,76,0.25)'" onmouseout="this.style.background='rgba(201,168,76,0.15)'">+ הוסף פריט</button>
+  </div>
+  <div class="checklist fade-in" id="packlist">
+    <div class="check-item"><div class="check-box" onclick="toggleCheck(this.parentElement)"></div><span class="check-label" onclick="toggleCheck(this.parentElement)">📄 דרכונים</span><button class="pack-del" onclick="removePackItem(this)">✕</button></div>
+    <div class="check-item"><div class="check-box" onclick="toggleCheck(this.parentElement)"></div><span class="check-label" onclick="toggleCheck(this.parentElement)">🎫 כרטיסי טיסה</span><button class="pack-del" onclick="removePackItem(this)">✕</button></div>
+    <div class="check-item"><div class="check-box" onclick="toggleCheck(this.parentElement)"></div><span class="check-label" onclick="toggleCheck(this.parentElement)">🏨 אישורי מלון</span><button class="pack-del" onclick="removePackItem(this)">✕</button></div>
+    <div class="check-item"><div class="check-box" onclick="toggleCheck(this.parentElement)"></div><span class="check-label" onclick="toggleCheck(this.parentElement)">💳 כרטיסי אשראי</span><button class="pack-del" onclick="removePackItem(this)">✕</button></div>
+    <div class="check-item"><div class="check-box" onclick="toggleCheck(this.parentElement)"></div><span class="check-label" onclick="toggleCheck(this.parentElement)">💵 מזומן</span><button class="pack-del" onclick="removePackItem(this)">✕</button></div>
+    <div class="check-item"><div class="check-box" onclick="toggleCheck(this.parentElement)"></div><span class="check-label" onclick="toggleCheck(this.parentElement)">📱 טלפון + מטען</span><button class="pack-del" onclick="removePackItem(this)">✕</button></div>
+    <div class="check-item"><div class="check-box" onclick="toggleCheck(this.parentElement)"></div><span class="check-label" onclick="toggleCheck(this.parentElement)">🔌 מתאם חשמל</span><button class="pack-del" onclick="removePackItem(this)">✕</button></div>
+    <div class="check-item"><div class="check-box" onclick="toggleCheck(this.parentElement)"></div><span class="check-label" onclick="toggleCheck(this.parentElement)">👕 בגדים</span><button class="pack-del" onclick="removePackItem(this)">✕</button></div>
+    <div class="check-item"><div class="check-box" onclick="toggleCheck(this.parentElement)"></div><span class="check-label" onclick="toggleCheck(this.parentElement)">👟 נעליים נוחות</span><button class="pack-del" onclick="removePackItem(this)">✕</button></div>
+    <div class="check-item"><div class="check-box" onclick="toggleCheck(this.parentElement)"></div><span class="check-label" onclick="toggleCheck(this.parentElement)">🧴 תרופות</span><button class="pack-del" onclick="removePackItem(this)">✕</button></div>
+    <div class="check-item"><div class="check-box" onclick="toggleCheck(this.parentElement)"></div><span class="check-label" onclick="toggleCheck(this.parentElement)">📷 מצלמה</span><button class="pack-del" onclick="removePackItem(this)">✕</button></div>
+    <div class="check-item"><div class="check-box" onclick="toggleCheck(this.parentElement)"></div><span class="check-label" onclick="toggleCheck(this.parentElement)">🌂 מטרייה</span><button class="pack-del" onclick="removePackItem(this)">✕</button></div>
+  </div>
+</section>
+
+<footer>
+  <div style="font-family:'Playfair Display',serif;font-size:1.1rem;color:var(--gold);margin-bottom:6px" id="footer-title">מתכנן הטיול ✈️</div>
+  <div id="footer-dates" style="margin-bottom:16px"></div>
+  <button class="export-btn" onclick="exportFile()">📤 שמור קובץ מעודכן</button>
+  <div style="font-size:0.7rem;color:var(--muted);margin-top:8px">שלח לחברים — כל השינויים יהיו בפנים</div>
+</footer>
+
+</div><!-- /#app -->
+
+<script>
+// ── WIZARD STATE ──────────────────────────────────────
+const STEPS = 5;
+let currentStep = 1;
+let tripData = {};
+const STORAGE_KEY = 'trip-planner-v1';
+
+// Build dots
+const dotsEl = document.getElementById('wizard-dots');
+for(let i=1;i<=STEPS;i++){
+  const d=document.createElement('div');
+  d.className='wz-dot'+(i===1?' active':'');
+  d.id='dot-'+i;
+  dotsEl.appendChild(d);
+}
+
+function updateDots(){
+  for(let i=1;i<=STEPS;i++){
+    const d=document.getElementById('dot-'+i);
+    d.className='wz-dot'+(i<currentStep?' done':i===currentStep?' active':'');
+  }
+}
+
+function nextStep(){
+  if(currentStep===1){
+    const dest=document.getElementById('wz-dest').value.trim();
+    if(!dest){ document.getElementById('wz-dest').style.borderColor='#e94560'; document.getElementById('wz-dest').focus(); return; }
+    document.getElementById('wz-dest').style.borderColor='';
+  }
+  if(currentStep<STEPS){
+    document.getElementById('step-'+currentStep).classList.remove('active');
+    currentStep++;
+    document.getElementById('step-'+currentStep).classList.add('active');
+    updateDots();
+  }
+}
+
+function prevStep(){
+  if(currentStep>1){
+    document.getElementById('step-'+currentStep).classList.remove('active');
+    currentStep--;
+    document.getElementById('step-'+currentStep).classList.add('active');
+    updateDots();
+  }
+}
+
+// ── BUILD & LAUNCH ─────────────────────────────────────
+function buildAndLaunch(){
+  const dest     = document.getElementById('wz-dest').value.trim() || 'היעד שלי';
+  const title    = document.getElementById('wz-title').value.trim() || dest;
+  const dateFrom = document.getElementById('wz-date-from').value;
+  const dateTo   = document.getElementById('wz-date-to').value;
+  const fromCode = (document.getElementById('wz-from-code').value.trim()||'TLV').toUpperCase();
+  const toCode   = (document.getElementById('wz-to-code').value.trim()||'???').toUpperCase();
+  const depTime  = document.getElementById('wz-dep-time').value;
+  const arrTime  = document.getElementById('wz-arr-time').value;
+  const flightNum= document.getElementById('wz-flight-num').value.trim().toUpperCase();
+  const confirm  = document.getElementById('wz-confirm').value.trim().toUpperCase();
+  const hotelName= document.getElementById('wz-hotel-name').value.trim();
+  const hotelAddr= document.getElementById('wz-hotel-addr').value.trim();
+  const checkin  = document.getElementById('wz-checkin').value;
+  const checkout = document.getElementById('wz-checkout').value;
+  const hotelConf= document.getElementById('wz-hotel-confirm').value.trim();
+  const currency = (document.getElementById('wz-currency').value.trim()||'EUR').toUpperCase();
+  const currName = document.getElementById('wz-currency-name').value.trim()||currency;
+  const currFlag = document.getElementById('wz-currency-flag').value.trim()||'🏳️';
+
+  tripData = { dest, title, dateFrom, dateTo, fromCode, toCode, depTime, arrTime, flightNum, confirm,
+               hotelName, hotelAddr, checkin, checkout, hotelConf, currency, currName, currFlag };
+
+  // Save to localStorage
+  const stored = {};
+  stored.tripData = JSON.stringify(tripData);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+
+  applyTripData();
+  buildSchedule();
+  initApp();
+
+  document.getElementById('wizard').classList.add('done');
+  document.getElementById('app').classList.add('visible');
+}
+
+function applyTripData(){
+  const { dest, title, dateFrom, dateTo, fromCode, toCode, depTime, arrTime, flightNum, confirm,
+          hotelName, hotelAddr, checkin, checkout, hotelConf, currency, currName, currFlag } = tripData;
+
+  const heDay = ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+  const heMon = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
+
+  function fmtDate(d){
+    if(!d) return '–';
+    const dt=new Date(d+'T12:00:00');
+    return `יום ${heDay[dt.getDay()]}, ${dt.getDate()} ב${heMon[dt.getMonth()]} ${dt.getFullYear()}`;
+  }
+
+  // Nights
+  let nights = '–';
+  if(dateFrom && dateTo){
+    const diff = Math.round((new Date(dateTo)-new Date(dateFrom))/(1000*60*60*24));
+    nights = diff > 0 ? `${diff} לילות` : '–';
+  }
+
+  // Hero
+  document.getElementById('hero-badge').textContent = `חופשה · ${dateFrom ? new Date(dateFrom+'T12:00:00').getFullYear() : ''}`;
+  document.getElementById('hero-dest').innerHTML = dest + `<span id="hero-dest-en">${title !== dest ? title : ''}</span>`;
+  if(dateFrom && dateTo){
+    const f=new Date(dateFrom+'T12:00:00'), t=new Date(dateTo+'T12:00:00');
+    document.getElementById('hero-dates').textContent = `${f.getDate()} – ${t.getDate()} ב${heMon[t.getMonth()]} ${t.getFullYear()} · ${nights}`;
+  }
+
+  // Countdown
+  if(dateFrom){
+    const depDT = depTime ? `${dateFrom}T${depTime}:00` : `${dateFrom}T00:00:00`;
+    startCountdown(new Date(depDT));
+  }
+
+  // Flights
+  document.getElementById('f-from-code').textContent  = fromCode;
+  document.getElementById('f-from-code2').textContent = fromCode;
+  document.getElementById('f-to-code').textContent    = toCode;
+  document.getElementById('f-to-code2').textContent   = toCode;
+  document.getElementById('f-dep-time').textContent   = depTime || '–';
+  document.getElementById('f-arr-time').textContent   = arrTime || '–';
+  document.getElementById('f-date').textContent       = fmtDate(dateFrom);
+  document.getElementById('f-return-date').textContent= fmtDate(dateTo);
+  if(flightNum){ document.getElementById('f-num').textContent=flightNum; document.getElementById('f-num-row').style.display='flex'; }
+  if(confirm)  { document.getElementById('f-confirm').textContent=confirm; document.getElementById('f-confirm-row').style.display='flex';
+                 document.getElementById('f-confirm2').textContent=confirm; document.getElementById('f-confirm-row2').style.display='flex'; }
+
+  // Hotel
+  document.getElementById('h-name').textContent    = hotelName || 'מלון';
+  document.getElementById('h-checkin').innerHTML   = hotelName && dateFrom ? `${fmtDate(dateFrom)} · <span class="badge">${checkin||'15:00'}</span>` : '–';
+  document.getElementById('h-checkout').innerHTML  = hotelName && dateTo ? `${fmtDate(dateTo)} · <span class="badge">${checkout||'11:00'}</span>` : '–';
+  document.getElementById('h-nights').textContent  = nights;
+  if(hotelAddr){ document.getElementById('h-addr').textContent=hotelAddr; document.getElementById('h-addr-row').style.display='flex';
+    document.getElementById('h-map-link').innerHTML=`<a href="https://maps.google.com/?q=${encodeURIComponent(hotelAddr)}" target="_blank" style="display:inline-block;background:rgba(201,168,76,0.15);border:1px solid rgba(201,168,76,0.4);color:var(--gold);text-decoration:none;padding:9px 18px;border-radius:8px;font-size:0.83rem">📍 פתח במפה</a>`; }
+  if(hotelConf){ document.getElementById('h-confirm').textContent=hotelConf; document.getElementById('h-confirm-row').style.display='flex'; }
+
+  // Currency
+  document.getElementById('dest-flag').textContent = currFlag;
+  document.getElementById('dest-code').textContent = `${currency} — ${currName}`;
+  fetchCurrencyRate(currency);
+
+  // Footer
+  document.getElementById('footer-title').textContent = `${dest} ✈️`;
+  if(dateFrom && dateTo) document.getElementById('footer-dates').textContent = `${fmtDate(dateFrom)} — ${fmtDate(dateTo)}`;
+}
+
+// ── SCHEDULE BUILDER ──────────────────────────────────
+function buildSchedule(){
+  const list = document.getElementById('schedule-list');
+  list.innerHTML = '';
+  if(!tripData.dateFrom) return;
+
+  const start = new Date(tripData.dateFrom+'T12:00:00');
+  const end   = tripData.dateTo ? new Date(tripData.dateTo+'T12:00:00') : new Date(start.getTime()+6*86400000);
+  const days  = Math.max(1, Math.round((end-start)/86400000)+1);
+  const heDay = ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+  const heMon = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
+
+  for(let i=0;i<days;i++){
+    const d = new Date(start.getTime()+i*86400000);
+    const dateStr = `יום ${heDay[d.getDay()]}, ${d.getDate()} ב${heMon[d.getMonth()]}`;
+    const card = document.createElement('div');
+    card.className = 'day-card fade-in';
+    card.innerHTML = `
+      <div class="day-header" onclick="toggleDay(this)">
+        <div class="day-num">${i+1}</div>
+        <div class="day-info">
+          <div class="day-title" contenteditable="true" spellcheck="false">📅 יום ${i+1}</div>
+          <div class="day-date">${dateStr}</div>
+        </div>
+        <div class="day-toggle">▾</div>
+      </div>
+      <div class="day-body">
+        <ul class="activity-list">
+          <li class="activity-item">
+            <span class="activity-time" contenteditable="true" spellcheck="false">09:00</span>
+            <div class="activity-dot"></div>
+            <span class="activity-text" contenteditable="true" spellcheck="false">הוסף פעילות...</span>
+            <button class="delete-activity-btn" onclick="this.closest('li').remove();saveAll()">✕</button>
+          </li>
+        </ul>
+      </div>`;
+    list.appendChild(card);
+
+    // Add activity button + notes
+    const body = card.querySelector('.day-body');
+    const addBtn = document.createElement('button');
+    addBtn.className = 'add-activity-btn';
+    addBtn.textContent = '+ הוסף פעילות';
+    addBtn.onclick = () => addActivity(body.querySelector('.activity-list'));
+    body.appendChild(addBtn);
+
+    const notes = document.createElement('textarea');
+    notes.className = 'day-notes';
+    notes.placeholder = '🗒️ הערות ליום זה...';
+    notes.addEventListener('input', saveAll);
+    body.appendChild(notes);
+  }
+
+  makeActivitiesEditable();
+}
+
+function addActivity(ul){
+  const li = document.createElement('li');
+  li.className = 'activity-item';
+  li.innerHTML = `<span class="activity-time" contenteditable="true" spellcheck="false">00:00</span><div class="activity-dot"></div><span class="activity-text" contenteditable="true" spellcheck="false">פעילות חדשה...</span><button class="delete-activity-btn" onclick="this.closest('li').remove();saveAll()">✕</button>`;
+  ul.appendChild(li);
+  const txt = li.querySelector('.activity-text');
+  txt.focus();
+  const r=document.createRange(); r.selectNodeContents(txt);
+  window.getSelection().removeAllRanges(); window.getSelection().addRange(r);
+}
+
+function makeActivitiesEditable(){
+  document.querySelectorAll('.activity-time,.activity-text,.day-title').forEach(el=>{
+    el.contentEditable='true'; el.spellcheck=false;
+  });
+}
+
+// ── COUNTDOWN ─────────────────────────────────────────
+let countdownTarget = null;
+function startCountdown(target){
+  countdownTarget = target;
+  updateCountdown();
+  setInterval(updateCountdown, 30000);
+}
+function updateCountdown(){
+  if(!countdownTarget) return;
+  const diff = countdownTarget - new Date();
+  if(diff<=0){ document.getElementById('c-days').textContent='🛫'; document.getElementById('c-hours').textContent='0'; document.getElementById('c-mins').textContent='0'; return; }
+  document.getElementById('c-days').textContent  = Math.floor(diff/86400000);
+  document.getElementById('c-hours').textContent = Math.floor((diff%86400000)/3600000);
+  document.getElementById('c-mins').textContent  = Math.floor((diff%3600000)/60000);
+}
+
+// ── DAY TOGGLE ────────────────────────────────────────
+function toggleDay(header){
+  header.nextElementSibling.classList.toggle('open');
+  header.querySelector('.day-toggle').classList.toggle('open');
+}
+
+// ── CHECKLIST ─────────────────────────────────────────
+function toggleCheck(item){ item.classList.toggle('done'); saveAll(); }
+
+function makePackItem(label, done=false){
+  const div=document.createElement('div');
+  div.className='check-item'+(done?' done':'');
+  div.innerHTML=`<div class="check-box" onclick="toggleCheck(this.parentElement)"></div><span class="check-label" onclick="toggleCheck(this.parentElement)">${label}</span><button class="pack-del" onclick="removePackItem(this)">✕</button>`;
+  return div;
+}
+
+function addPackItem(){
+  const label=prompt('שם הפריט:');
+  if(!label||!label.trim()) return;
+  document.getElementById('packlist').appendChild(makePackItem(label.trim()));
+  saveAll();
+}
+
+function removePackItem(btn){ btn.closest('.check-item').remove(); saveAll(); }
+
+// ── BUDGET ────────────────────────────────────────────
+const budgetLabels = {flights:'✈️ טיסות',hotel:'🏨 מלון',food:'🍽️ אוכל',attr:'🎡 אטרקציות',trans:'🚇 תחבורה',shop:'🛍️ קניות'};
+const budgetColors = ['#C9A84C','#e8c060','#d4a843','#b8943b','#e0b850','#f0c860'];
+function updateBudget(){
+  const keys=['flights','hotel','food','attr','trans','shop'];
+  const vals=keys.map(k=>parseFloat(document.getElementById('b-'+k).value)||0);
+  const total=vals.reduce((a,b)=>a+b,0);
+  const nights = tripData.dateTo && tripData.dateFrom ? Math.max(1,Math.round((new Date(tripData.dateTo)-new Date(tripData.dateFrom))/86400000)) : 7;
+  document.getElementById('budget-total').textContent='₪ '+total.toLocaleString();
+  document.getElementById('budget-daily').textContent='₪ '+Math.round(total/nights).toLocaleString();
+  const bars=document.getElementById('budget-bars'); bars.innerHTML='';
+  vals.forEach((v,i)=>{
+    if(!v) return;
+    const pct=total>0?Math.round(v/total*100):0;
+    const row=document.createElement('div'); row.className='budget-bar-row';
+    row.innerHTML=`<div class="budget-bar-label">${budgetLabels[keys[i]]}</div><div class="budget-bar-track"><div class="budget-bar-fill" style="width:${pct}%;background:${budgetColors[i]}"></div></div><div class="budget-bar-pct">${pct}%</div>`;
+    bars.appendChild(row);
+  });
+}
+
+// ── CURRENCY ──────────────────────────────────────────
+let DEST_RATE = 1;
+async function fetchCurrencyRate(code){
+  const note = document.getElementById('rate-note');
+  try {
+    const res = await fetch(`https://api.exchangerate-api.com/v4/latest/ILS`);
+    const data = await res.json();
+    if(data.rates && data.rates[code]){
+      DEST_RATE = data.rates[code];
+      note.textContent = `שער עדכני: 1 ₪ ≈ ${DEST_RATE.toFixed(2)} ${code}`;
+    } else { note.textContent = `שער לא נמצא ל-${code}`; }
+  } catch(e) { note.textContent = `ללא חיבור — שער לא עודכן`; }
+  convertFromILS();
+}
+function convertFromILS(){ document.getElementById('dest-input').value = ((parseFloat(document.getElementById('ils-input').value)||0)*DEST_RATE).toFixed(2); }
+function convertFromDest(){ document.getElementById('ils-input').value = ((parseFloat(document.getElementById('dest-input').value)||0)/DEST_RATE).toFixed(2); }
+function swapCurrency(){
+  const a=document.getElementById('ils-input').value, b=document.getElementById('dest-input').value;
+  document.getElementById('ils-input').value=(parseFloat(b)/DEST_RATE).toFixed(2);
+  document.getElementById('dest-input').value=Math.round(parseFloat(a)*DEST_RATE);
+}
+
+// ── MAP ───────────────────────────────────────────────
+let mapInstance=null, allMarkers={}, selectedColor='#C9A84C', pendingLatLng=null;
+
+function makeIcon(color){
+  return L.divIcon({html:`<div style="background:${color};border:3px solid white;border-radius:50%;width:15px;height:15px;box-shadow:0 2px 6px rgba(0,0,0,0.35)"></div>`,className:'',iconSize:[15,15],iconAnchor:[7,7]});
+}
+
+function initMap(){
+  const center = tripData.dateFrom ? [48.8566,2.3522] : [48.8566,2.3522]; // default Paris-ish; will update with hotel if geocoded
+  mapInstance = L.map('map',{center:[48.8566,2.3522],zoom:12});
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',maxZoom:19
+  }).addTo(mapInstance);
+
+  // Try to geocode hotel for map center
+  if(tripData.hotelAddr){
+    fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(tripData.hotelAddr)}&format=json&limit=1`)
+      .then(r=>r.json()).then(d=>{
+        if(d[0]){ mapInstance.setView([parseFloat(d[0].lat),parseFloat(d[0].lon)],14);
+          addMarker({name:'🏨 '+tripData.hotelName,lat:parseFloat(d[0].lat),lng:parseFloat(d[0].lon),color:'#e94560',desc:tripData.hotelAddr}); }
+      }).catch(()=>{});
+  }
+
+  // Color picker
+  document.querySelectorAll('.ap-color-dot').forEach(dot=>{
+    dot.addEventListener('click',()=>{ document.querySelectorAll('.ap-color-dot').forEach(d=>d.classList.remove('selected')); dot.classList.add('selected'); selectedColor=dot.dataset.color; });
+  });
+
+  loadCustomPlaces();
+}
+
+function addMarker(place){
+  const marker=L.marker([place.lat,place.lng],{icon:makeIcon(place.color)})
+    .addTo(mapInstance)
+    .bindPopup(`<div style="font-family:'Heebo',sans-serif;direction:rtl;min-width:150px"><strong>${place.name}</strong><br><span style="font-size:0.78rem;color:#888">${place.desc||''}</span>${place.custom?`<br><button onclick="removePlace('${place.name.replace(/'/g,"\\'")}');mapInstance.closePopup()" style="margin-top:5px;background:#e9456022;border:1px solid #e9456066;color:#e94560;padding:2px 9px;border-radius:5px;cursor:pointer;font-size:0.73rem;font-family:Heebo,sans-serif">🗑 הסר</button>`:''}</div>`);
+  allMarkers[place.name]={marker,place};
+  addLegendItem(place);
+}
+
+function addLegendItem(place){
+  const legend=document.getElementById('map-legend');
+  const item=document.createElement('div');
+  item.className='map-legend-item'; item.dataset.placeName=place.name;
+  item.innerHTML=`<span style="display:inline-block;width:9px;height:9px;background:${place.color};border-radius:50%;flex-shrink:0"></span>${place.name}`;
+  item.addEventListener('click',()=>{
+    mapInstance.flyTo([place.lat,place.lng],16,{animate:true,duration:1.2});
+    setTimeout(()=>allMarkers[place.name]?.marker.openPopup(),1300);
+    document.querySelectorAll('.map-legend-item').forEach(el=>{el.style.borderColor='';el.style.background='';});
+    item.style.borderColor=place.color; item.style.background=place.color+'22';
+  });
+  legend.appendChild(item);
+}
+
+function toggleAddPanel(){ document.getElementById('add-place-panel').classList.toggle('open'); }
+
+async function searchAddress(){
+  const addr=document.getElementById('ap-address').value.trim();
+  const res=document.getElementById('ap-search-result');
+  const btn=document.getElementById('ap-submit-btn');
+  if(!addr) return;
+  res.textContent='🔍 מחפש...'; res.style.color='var(--muted)';
+  btn.disabled=true; btn.style.opacity='0.4'; pendingLatLng=null;
+  try{
+    const data=await(await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(addr)}&format=json&limit=1`)).json();
+    if(!data.length){res.textContent='❌ לא נמצא';res.style.color='#e94560';return;}
+    pendingLatLng={lat:parseFloat(data[0].lat),lng:parseFloat(data[0].lon)};
+    res.innerHTML=`✅ <strong style="color:var(--text)">${data[0].display_name.split(',').slice(0,2).join(',')}</strong>`;
+    res.style.color='#86efac';
+    btn.disabled=false; btn.style.opacity='1'; btn.style.cursor='pointer';
+    mapInstance.flyTo([pendingLatLng.lat,pendingLatLng.lng],16,{animate:true,duration:1});
+  }catch(e){res.textContent='❌ שגיאת חיפוש';res.style.color='#e94560';}
+}
+
+function addCustomPlace(){
+  const name=document.getElementById('ap-name').value.trim();
+  const desc=document.getElementById('ap-desc').value.trim()||document.getElementById('ap-address').value.trim();
+  if(!name){document.getElementById('ap-name').focus();return;}
+  if(!pendingLatLng){document.getElementById('ap-search-result').textContent='⚠️ חפש כתובת תחילה';return;}
+  const place={name,lat:pendingLatLng.lat,lng:pendingLatLng.lng,color:selectedColor,desc,custom:true};
+  addMarker(place); saveCustomPlaces();
+  setTimeout(()=>{mapInstance.flyTo([place.lat,place.lng],16,{animate:true,duration:1}); setTimeout(()=>allMarkers[name]?.marker.openPopup(),1100);},100);
+  document.getElementById('ap-name').value=''; document.getElementById('ap-address').value='';
+  document.getElementById('ap-desc').value=''; document.getElementById('ap-search-result').textContent='';
+  document.getElementById('ap-submit-btn').disabled=true; document.getElementById('ap-submit-btn').style.opacity='0.4';
+  pendingLatLng=null; document.getElementById('add-place-panel').classList.remove('open');
+  showToast();
+}
+
+function removePlace(name){
+  if(allMarkers[name]){mapInstance.removeLayer(allMarkers[name].marker);delete allMarkers[name];}
+  document.querySelector(`[data-place-name="${name}"]`)?.remove();
+  saveCustomPlaces(); showToast();
+}
+
+function saveCustomPlaces(){
+  const raw=localStorage.getItem(STORAGE_KEY);
+  const data=raw?JSON.parse(raw):{};
+  data.customPlaces=JSON.stringify(Object.values(allMarkers).filter(m=>m.place.custom).map(m=>m.place));
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+}
+
+function loadCustomPlaces(){
+  const raw=localStorage.getItem(STORAGE_KEY);
+  if(!raw) return;
+  const data=JSON.parse(raw);
+  if(data.customPlaces) JSON.parse(data.customPlaces).forEach(p=>addMarker(p));
+}
+
+// ── SAVE / LOAD ───────────────────────────────────────
+let saveTimer;
+function showToast(msg='💾 נשמר אוטומטית'){
+  const t=document.getElementById('save-toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(saveTimer); saveTimer=setTimeout(()=>t.classList.remove('show'),2000);
+}
+
+function saveAll(){
+  const raw=localStorage.getItem(STORAGE_KEY);
+  const data=raw?JSON.parse(raw):{};
+  if(tripData) data.tripData=JSON.stringify(tripData);
+  document.querySelectorAll('.day-card').forEach((c,i)=>{
+    data['day_'+i]=c.querySelector('.activity-list').innerHTML;
+    data['daytitle_'+i]=c.querySelector('.day-title').innerHTML;
+  });
+  document.querySelectorAll('.day-notes').forEach((n,i)=>{ data['notes_'+i]=n.value; });
+  ['flights','hotel','food','attr','trans','shop'].forEach(k=>{ const el=document.getElementById('b-'+k); if(el) data['budget_'+k]=el.value; });
+  const packItems=[]; document.querySelectorAll('#packlist .check-item').forEach(item=>{ packItems.push({label:item.querySelector('.check-label').textContent,done:item.classList.contains('done')}); }); data.packItems=JSON.stringify(packItems);
+  data.theme=document.body.classList.contains('light')?'light':'dark';
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(data));
+  showToast();
+}
+
+function loadSavedData(){
+  const raw=localStorage.getItem(STORAGE_KEY);
+  if(!raw) return false;
+  const data=JSON.parse(raw);
+  if(!data.tripData) return false;
+  tripData=JSON.parse(data.tripData);
+  applyTripData(); buildSchedule(); initApp();
+  document.getElementById('wizard').classList.add('done');
+  document.getElementById('app').classList.add('visible');
+  // Restore schedule
+  document.querySelectorAll('.day-card').forEach((c,i)=>{
+    if(data['day_'+i]) c.querySelector('.activity-list').innerHTML=data['day_'+i];
+    if(data['daytitle_'+i]) c.querySelector('.day-title').innerHTML=data['daytitle_'+i];
+  });
+  setTimeout(()=>{ document.querySelectorAll('.day-notes').forEach((n,i)=>{ if(data['notes_'+i]) n.value=data['notes_'+i]; }); },200);
+  ['flights','hotel','food','attr','trans','shop'].forEach(k=>{ const el=document.getElementById('b-'+k); if(el&&data['budget_'+k]!==undefined) el.value=data['budget_'+k]; }); updateBudget();
+  if(data.packItems){ const list=document.getElementById('packlist'); list.innerHTML=''; JSON.parse(data.packItems).forEach(({label,done})=>list.appendChild(makePackItem(label,done))); } else if(data.checks){ const ch=data.checks.split(','); document.querySelectorAll('.check-item').forEach((item,i)=>{ if(ch[i]==='1') item.classList.add('done'); }); }
+  if(data.theme==='light'){ document.body.classList.add('light'); document.getElementById('theme-btn').textContent='☀️'; }
+  return true;
+}
+
+// ── THEME ─────────────────────────────────────────────
+function toggleTheme(){
+  const light=document.body.classList.toggle('light');
+  document.getElementById('theme-btn').textContent=light?'☀️':'🌙';
+  saveAll();
+}
+
+// ── INIT APP (map + observers) ────────────────────────
+function initApp(){
+  setTimeout(initMap, 150);
+  document.addEventListener('input',()=>saveAll());
+  const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');observer.unobserve(e.target);}}),{threshold:0.1});
+  document.querySelectorAll('.fade-in').forEach(el=>observer.observe(el));
+}
+
+// ── EXPORT ────────────────────────────────────────────
+function exportFile(){
+  const customPlaces=Object.values(allMarkers).filter(m=>m.place.custom).map(m=>m.place);
+  const budgetVals={}; ['flights','hotel','food','attr','trans','shop'].forEach(k=>{ const el=document.getElementById('b-'+k); if(el) budgetVals[k]=el.value; });
+  const checks=[]; document.querySelectorAll('.check-item').forEach(item=>checks.push(item.classList.contains('done')?'1':'0'));
+  const schedData={}; document.querySelectorAll('.day-card').forEach((c,i)=>{ schedData['day_'+i]=c.querySelector('.activity-list').innerHTML; schedData['daytitle_'+i]=c.querySelector('.day-title').innerHTML; });
+  const notesData={}; document.querySelectorAll('.day-notes').forEach((n,i)=>{ notesData['notes_'+i]=n.value; });
+
+  const bootstrap=`<script id="__bootstrap">(function(){localStorage.setItem('trip-planner-v1',JSON.stringify(${JSON.stringify({
+    tripData:JSON.stringify(tripData),customPlaces:JSON.stringify(customPlaces),
+    checks:checks.join(','), theme:document.body.classList.contains('light')?'light':'dark',
+    ...Object.fromEntries(['flights','hotel','food','attr','trans','shop'].map(k=>['budget_'+k,budgetVals[k]||''])),
+    ...schedData, ...notesData
+  })}));})();<\/script>`;
+
+  let html=document.documentElement.outerHTML;
+  html=html.replace(/<script id="__bootstrap">[\s\S]*?<\/script>/,'');
+  html=html.replace('</body>',bootstrap+'\n</body>');
+  const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(new Blob([html],{type:'text/html'})),download:`trip-${(tripData.dest||'planner').replace(/\s+/g,'-')}.html`});
+  a.click();
+  showToast('📤 הקובץ הורד!');
+}
+
+// ── START ─────────────────────────────────────────────
+if(!loadSavedData()){
+  // Show wizard — already visible by default
+}
+</script>
+<script>
+if('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>
